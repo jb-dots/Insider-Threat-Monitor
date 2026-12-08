@@ -5,6 +5,7 @@ role-based access control (RBAC), and immutable audit tracking.
 Strictly adheres to corporate light theme and clean typographic standards.
 """
 
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 import hashlib
 import html
@@ -1113,6 +1114,37 @@ def render_rules_page(org_id: str, active_role: str, user_id: str):
         elif rid == "new_sensitive_resource":
             st.session_state[f"rule_{org_id}_nsr_levels"] = list(defs.get("sensitive_levels", ["high", "critical"]))
 
+    def _rule_summary(rid: str) -> str:
+        c = current_rules.get(rid, {})
+        if rid == "bulk_access":
+            return f"{c.get('window_minutes')} min · {float(c.get('mad_multiplier', 0)):g}× · {c.get('min_event_count')} events"
+        if rid == "atypical_download":
+            return f"{float(c.get('mad_multiplier', 0)):g}× · {int(c.get('min_bytes', 0)) / 1_000_000:g} MB"
+        if rid == "off_hours":
+            weekend = "weekends allowed" if c.get("allow_weekend") else "weekends flagged"
+            return f"{int(c.get('work_start_hour', 0)):02d}:00–{int(c.get('work_end_hour', 0)):02d}:00 · {weekend}"
+        if rid == "policy_violation":
+            return f"{c.get('consecutive_failures')} failed logins · {len(c.get('blocked_device_prefixes', []))} blocked device types"
+        if rid == "new_sensitive_resource":
+            return ", ".join(c.get("sensitive_levels", [])) + " sensitivity"
+        return ""
+
+    severity_badge_colors = {"critical": "red", "high": "orange", "medium": "blue", "low": "gray"}
+
+    @contextmanager
+    def _rule_section(rid: str):
+        """Collapsible rule row: header shows name, severity and saved values; body holds the inputs."""
+        meta = default_meta[rid]
+        sev = str(meta["severity"]).lower()
+        label = f"**{meta['name']}** :{severity_badge_colors.get(sev, 'gray')}-badge[{sev.upper()}] — {_rule_summary(rid)}"
+        with st.expander(label, expanded=False):
+            d_col, r_col = st.columns([5, 1])
+            with d_col:
+                st.caption(rule_descriptions[rid])
+            with r_col:
+                st.button("Reset to default", type="tertiary", key=f"reset_{org_id}_{rid}", on_click=_reset_rule_to_default, args=(rid,), use_container_width=True)
+            yield
+
     edited_rules: Dict[str, Dict[str, Any]] = {}
 
     # 1. bulk_access
@@ -1120,17 +1152,7 @@ def render_rules_page(org_id: str, active_role: str, user_id: str):
         rid = "bulk_access"
         defs = default_meta[rid]["thresholds"]
         cur = current_rules[rid]
-        with st.container(border=True):
-            h_left, h_right = st.columns([4, 1])
-            with h_left:
-                render_html(
-                    f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-                    f'<span style="font-size:17px;font-weight:700;color:#111111;">{default_meta[rid]["name"]}</span>'
-                    f'{render_severity_chip(default_meta[rid]["severity"])}</div>'
-                    f'<div style="font-size:13px;color:#4B5563;margin:4px 0 10px 0;">{rule_descriptions[rid]}</div>'
-                )
-            with h_right:
-                st.button("Reset to default", key=f"reset_{org_id}_{rid}", on_click=_reset_rule_to_default, args=(rid,), use_container_width=True)
+        with _rule_section(rid):
 
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -1178,17 +1200,7 @@ def render_rules_page(org_id: str, active_role: str, user_id: str):
         cur = current_rules[rid]
         def_mb = round(int(defs["min_bytes"]) / 1_000_000, 2)
         cur_mb = round(int(cur.get("min_bytes", defs["min_bytes"])) / 1_000_000, 2)
-        with st.container(border=True):
-            h_left, h_right = st.columns([4, 1])
-            with h_left:
-                render_html(
-                    f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-                    f'<span style="font-size:17px;font-weight:700;color:#111111;">{default_meta[rid]["name"]}</span>'
-                    f'{render_severity_chip(default_meta[rid]["severity"])}</div>'
-                    f'<div style="font-size:13px;color:#4B5563;margin:4px 0 10px 0;">{rule_descriptions[rid]}</div>'
-                )
-            with h_right:
-                st.button("Reset to default", key=f"reset_{org_id}_{rid}", on_click=_reset_rule_to_default, args=(rid,), use_container_width=True)
+        with _rule_section(rid):
 
             c1, c2 = st.columns(2)
             with c1:
@@ -1225,17 +1237,7 @@ def render_rules_page(org_id: str, active_role: str, user_id: str):
         rid = "off_hours"
         defs = default_meta[rid]["thresholds"]
         cur = current_rules[rid]
-        with st.container(border=True):
-            h_left, h_right = st.columns([4, 1])
-            with h_left:
-                render_html(
-                    f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-                    f'<span style="font-size:17px;font-weight:700;color:#111111;">{default_meta[rid]["name"]}</span>'
-                    f'{render_severity_chip(default_meta[rid]["severity"])}</div>'
-                    f'<div style="font-size:13px;color:#4B5563;margin:4px 0 10px 0;">{rule_descriptions[rid]}</div>'
-                )
-            with h_right:
-                st.button("Reset to default", key=f"reset_{org_id}_{rid}", on_click=_reset_rule_to_default, args=(rid,), use_container_width=True)
+        with _rule_section(rid):
 
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -1280,17 +1282,7 @@ def render_rules_page(org_id: str, active_role: str, user_id: str):
         rid = "policy_violation"
         defs = default_meta[rid]["thresholds"]
         cur = current_rules[rid]
-        with st.container(border=True):
-            h_left, h_right = st.columns([4, 1])
-            with h_left:
-                render_html(
-                    f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-                    f'<span style="font-size:17px;font-weight:700;color:#111111;">{default_meta[rid]["name"]}</span>'
-                    f'{render_severity_chip(default_meta[rid]["severity"])}</div>'
-                    f'<div style="font-size:13px;color:#4B5563;margin:4px 0 10px 0;">{rule_descriptions[rid]}</div>'
-                )
-            with h_right:
-                st.button("Reset to default", key=f"reset_{org_id}_{rid}", on_click=_reset_rule_to_default, args=(rid,), use_container_width=True)
+        with _rule_section(rid):
 
             c1, c2 = st.columns([1, 2])
             with c1:
@@ -1358,17 +1350,7 @@ def render_rules_page(org_id: str, active_role: str, user_id: str):
         rid = "new_sensitive_resource"
         defs = default_meta[rid]["thresholds"]
         cur = current_rules[rid]
-        with st.container(border=True):
-            h_left, h_right = st.columns([4, 1])
-            with h_left:
-                render_html(
-                    f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-                    f'<span style="font-size:17px;font-weight:700;color:#111111;">{default_meta[rid]["name"]}</span>'
-                    f'{render_severity_chip(default_meta[rid]["severity"])}</div>'
-                    f'<div style="font-size:13px;color:#4B5563;margin:4px 0 10px 0;">{rule_descriptions[rid]}</div>'
-                )
-            with h_right:
-                st.button("Reset to default", key=f"reset_{org_id}_{rid}", on_click=_reset_rule_to_default, args=(rid,), use_container_width=True)
+        with _rule_section(rid):
 
             def_levels = list(defs.get("sensitive_levels", ["high", "critical"]))
             cur_levels = list(cur.get("sensitive_levels", def_levels))
