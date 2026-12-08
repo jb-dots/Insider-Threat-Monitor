@@ -578,86 +578,48 @@ def render_alert_detail(
         for k in ("new", "escalated", "reviewed", "dismissed")
     }
     active_count = counts["new"] + counts["escalated"]
-    filter_options = [
-        ("active", f"Active — New & Escalated ({active_count})"),
-        ("all", f"All Alerts ({len(sorted_alerts)})"),
-        ("new", f"New ({counts['new']})"),
-        ("escalated", f"Escalated ({counts['escalated']})"),
-        ("reviewed", f"Reviewed ({counts['reviewed']})"),
-        ("dismissed", f"Dismissed ({counts['dismissed']})"),
-    ]
-    filter_labels = dict(filter_options)
+    status_labels = {
+        "active": f"Active ({active_count})",
+        "reviewed": f"Reviewed ({counts['reviewed']})",
+        "dismissed": f"Dismissed ({counts['dismissed']})",
+        "all": f"All ({len(sorted_alerts)})",
+    }
+    default_status = "active" if active_count > 0 else "all"
 
     preselected_id = st.session_state.pop("selected_alert_id", None)
     if preselected_id:
         pre_alert = next((a for a in sorted_alerts if a["alert_id"] == preselected_id), None)
         if pre_alert:
             pre_status = str(pre_alert.get("status", "")).lower()
-            st.session_state["detail_status_filter"] = "active" if pre_status in ("new", "escalated") else pre_status
-            st.session_state["detail_severity_filter"] = []
-            st.session_state["detail_rule_filter"] = []
+            st.session_state["detail_status_filter"] = pre_status if pre_status in status_labels else "active"
             st.session_state["detail_search_query"] = ""
             st.session_state["detail_alert_picker"] = preselected_id
 
-    if "detail_status_filter" not in st.session_state:
-        st.session_state["detail_status_filter"] = "active" if active_count > 0 else "all"
+    if st.session_state.get("detail_status_filter") not in status_labels:
+        st.session_state["detail_status_filter"] = default_status
 
     def _clear_detail_filters():
-        st.session_state["detail_status_filter"] = "active" if active_count > 0 else "all"
-        st.session_state["detail_severity_filter"] = []
-        st.session_state["detail_rule_filter"] = []
+        st.session_state["detail_status_filter"] = default_status
         st.session_state["detail_search_query"] = ""
         st.session_state.pop("detail_alert_table", None)
         st.session_state.pop("_detail_last_table_rows", None)
 
-    # 1. Filter bar row
-    all_rules = sorted({str(a.get("rule_id", "")) for a in sorted_alerts if a.get("rule_id")})
-    severity_options = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-
-    col_status, col_sev = st.columns([1.4, 1.0])
+    # 1. Filter bar: status + search only (severity and rule are visible as table columns)
+    col_status, col_search = st.columns([1.2, 1.0])
     with col_status:
         selected_filter = st.pills(
             "Status",
-            options=[k for k, _ in filter_options],
-            format_func=lambda k: {
-                "active": f"Active ({active_count})",
-                "new": f"New ({counts['new']})",
-                "escalated": f"Escalated ({counts['escalated']})",
-                "reviewed": f"Reviewed ({counts['reviewed']})",
-                "dismissed": f"Dismissed ({counts['dismissed']})",
-                "all": f"All ({len(sorted_alerts)})",
-            }[k],
+            options=list(status_labels),
+            format_func=lambda k: status_labels[k],
             selection_mode="single",
             key="detail_status_filter",
-        )
-        if not selected_filter:
-            selected_filter = "active" if active_count > 0 else "all"
-
-    with col_sev:
-        selected_severities = st.pills(
-            "Severity",
-            options=severity_options,
-            selection_mode="multi",
-            key="detail_severity_filter",
-        )
-
-    col_rule, col_search, col_clear = st.columns([1.2, 1.3, 0.5])
-    with col_rule:
-        selected_rules = st.multiselect(
-            "Rule",
-            options=all_rules,
-            placeholder="All rules",
-            key="detail_rule_filter",
-        )
+        ) or default_status
     with col_search:
         search_query = st.text_input(
             "Search",
             placeholder="Alert ID or user pseudonym...",
             key="detail_search_query",
         ).strip().lower()
-    with col_clear:
-        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-        st.button("Clear filters", on_click=_clear_detail_filters, use_container_width=True, key="detail_clear_filters_btn")
 
     # Apply filters
     if selected_filter == "active":
@@ -666,14 +628,6 @@ def render_alert_detail(
         visible_alerts = list(sorted_alerts)
     else:
         visible_alerts = [a for a in sorted_alerts if str(a.get("status", "")).lower() == selected_filter]
-
-    if selected_severities:
-        sev_set = {s.upper() for s in selected_severities}
-        visible_alerts = [a for a in visible_alerts if str(a.get("severity", "")).upper() in sev_set]
-
-    if selected_rules:
-        rule_set = set(selected_rules)
-        visible_alerts = [a for a in visible_alerts if str(a.get("rule_id", "")) in rule_set]
 
     if search_query:
         visible_alerts = [

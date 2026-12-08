@@ -145,6 +145,57 @@ def get_custom_css(is_superadmin: bool = False) -> str:
         display: none !important;
         visibility: hidden !important;
     }}
+    /* Global loading indicator: Streamlit marks the app root with data-test-script-state
+       while a rerun is in progress. Replaces the hidden stStatusWidget / stDecoration. */
+    @keyframes hcLoadSlide {{
+        0%   {{ transform: translateX(-100%); }}
+        100% {{ transform: translateX(250%); }}
+    }}
+    @keyframes hcLoadFadeIn {{
+        from {{ opacity: 0; transform: translate(-50%, -6px); }}
+        to   {{ opacity: 1; transform: translate(-50%, 0); }}
+    }}
+    .stApp[data-test-script-state="running"]::before,
+    .stApp[data-test-script-state="rerunRequested"]::before {{
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 40%;
+        height: 3px;
+        background: linear-gradient(90deg, transparent, {BRAND_BLUE} 30%, {BRAND_ORANGE} 70%, transparent);
+        animation: hcLoadSlide 1.1s ease-in-out infinite;
+        z-index: 1000010;
+        pointer-events: none;
+    }}
+    .stApp[data-test-script-state="running"]::after,
+    .stApp[data-test-script-state="rerunRequested"]::after {{
+        content: "Loading\\2026";
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        padding: 6px 14px 6px 34px;
+        border-radius: 999px;
+        background: {BRAND_NEAR_BLACK} url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='rgba(255,255,255,0.25)' stroke-width='3'/%3E%3Cpath d='M12 3a9 9 0 0 1 9 9' fill='none' stroke='%23FFA823' stroke-width='3' stroke-linecap='round'%3E%3CanimateTransform attributeName='transform' type='rotate' from='0 12 12' to='360 12 12' dur='0.8s' repeatCount='indefinite'/%3E%3C/path%3E%3C/svg%3E") no-repeat 12px center / 14px 14px;
+        color: #FFFFFF;
+        font-family: 'Inter', sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+        z-index: 1000010;
+        pointer-events: none;
+        animation: hcLoadFadeIn 0.2s ease-out 0.3s both;
+    }}
+    @media (prefers-reduced-motion: reduce) {{
+        .stApp[data-test-script-state="running"]::before,
+        .stApp[data-test-script-state="rerunRequested"]::before {{
+            animation: none;
+            width: 100%;
+            opacity: 0.8;
+        }}
+    }}
+
     header[data-testid="stHeader"] {{
         background: transparent !important;
         height: auto !important;
